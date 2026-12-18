@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ISO 20022 message checker | Daniel D'Arcangelo</title>
+  <meta name="description" content="Find common data quality problems in an ISO 20022 payment message, in plain English. Everything runs in your browser.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <p class="back"><a href="index.html">&larr; Daniel D'Arcangelo</a></p>
+    <h1>ISO 20022 message checker</h1>
+  </header>
+
+  <main>
+    <section>
+      <p>Paste an ISO 20022 payment message to find common data quality problems, explained in plain English. You can also type a single tag, such as <code>PstlAdr</code>, to see what it means, or paste the error you received, such as <code>RR03</code> or "missing creditor address", to see the likely cause.</p>
+
+      <form id="checker-form" class="checker" novalidate>
+        <label for="input">Message, tag or error</label>
+        <textarea id="input" name="input" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste the XML message here, type a tag such as Ctry, or paste the error you received"></textarea>
+        <button type="submit">Check</button>
+      </form>
+
+      <div id="output" class="output" hidden>
+        <p id="summary" class="result" role="status" aria-live="polite"></p>
+        <div id="details"></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="note-heading">
+      <h2 id="note-heading">Please note</h2>
+      <p class="note">Everything is checked in your browser. Nothing you paste is sent or stored anywhere. Even so, please remove client names, addresses and account numbers before you paste a message.</p>
+      <p class="note">This page checks four rules only: empty tags, structured or hybrid addresses with no Town Name or Country, hybrid addresses with too many or too long address lines, and Country codes. It is not full schema validation, so a message can pass here and still be rejected.</p>
+      <p class="note">Error explanations are a guide based on common ISO 20022 reason codes. The exact meaning can vary by bank and scheme, so check the full rejection details with the bank that sent them.</p>
+      <p class="note">Fully unstructured postal addresses (address lines only) can still be sent in CBPR+ payments for now, but SWIFT is removing them. This page shows them as a notice, not a problem. See <a href="https://www.swift.com/standards/iso-20022/removal-unstructured-address" rel="noopener noreferrer">SWIFT's page on the removal of unstructured addresses</a>, and check the current timeline, as dates can change.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; 2026 Daniel D'Arcangelo</p>
+  </footer>
+
+  <script>
+    var NAMES = {
+      GrpHdr: 'Group Header', MsgId: 'Message Identification', CreDtTm: 'Creation Date Time',
+      NbOfTxs: 'Number of Transactions', SttlmInf: 'Settlement Information', SttlmMtd: 'Settlement Method',
+      PmtInf: 'Payment Information', PmtId: 'Payment Identification', InstrId: 'Instruction Identification',
+      EndToEndId: 'End to End Identification', UETR: 'UETR', IntrBkSttlmAmt: 'Interbank Settlement Amount',
+      IntrBkSttlmDt: 'Interbank Settlement Date', InstdAmt: 'Instructed Amount', ChrgBr: 'Charge Bearer',
+      Dbtr: 'Debtor', Cdtr: 'Creditor', UltmtDbtr: 'Ultimate Debtor', UltmtCdtr: 'Ultimate Creditor',
+      InitgPty: 'Initiating Party', DbtrAcct: 'Debtor Account', CdtrAcct: 'Creditor Account',
+      DbtrAgt: 'Debtor Agent', CdtrAgt: 'Creditor Agent', InstgAgt: 'Instructing Agent', InstdAgt: 'Instructed Agent',
+      IntrmyAgt1: 'Intermediary Agent 1', IntrmyAgt2: 'Intermediary Agent 2', IntrmyAgt3: 'Intermediary Agent 3',
+      FinInstnId: 'Financial Institution Identification', BICFI: 'BIC', Id: 'Identification', Othr: 'Other',
+      Nm: 'Name', PstlAdr: 'Postal Address', AdrLine: 'Address Line', StrtNm: 'Street Name',
+      BldgNb: 'Building Number', BldgNm: 'Building Name', PstCd: 'Post Code', TwnNm: 'Town Name',
+      CtrySubDvsn: 'Country Sub-Division', Ctry: 'Country', IBAN: 'IBAN', RmtInf: 'Remittance Information',
+      Ustrd: 'Unstructured Remittance'
+    };
+
+    var GLOSSARY = {
+      PstlAdr: ['Postal Address', 'The address of a party or bank. It should be structured, with at least Town Name and Country, plus Street Name, Building Number and Post Code where known. In the hybrid format you may add up to 2 Address Lines alongside Town Name and Country.', ['Leaving out Town Name or Country in a structured or hybrid address.', 'Using only Address Lines (a fully unstructured address). This is still accepted for now, but SWIFT is removing it.', 'More than 2 Address Lines in a hybrid address.', 'Putting the country or post code in an Address Line instead of its own tag.']],
+      AdrLine: ['Address Line', 'Free text for parts of the address that do not fit the structured tags, up to 70 characters per line. In a hybrid address you may use up to 2 lines, together with Town Name and Country.', ['Putting the whole address, including town and country, into Address Lines.', 'Using 3 or more lines.', 'Lines longer than 70 characters.']],
+      StrtNm: ['Street Name', 'The name of the street only, for example High Street.', ['Including the building number or flat number in the same field.', 'Putting the whole first line of the address here.']],
+      BldgNb: ['Building Number', 'The number of the building in the street, for example 12.', ['Leaving the number inside Street Name instead.', 'Putting a building name here (use Building Name for that).']],
+      PstCd: ['Post Code', 'The post code or ZIP code, for example EC1A 1AA.', ['Putting the post code in Town Name or an Address Line, for example "London EC1A 1AA".']],
+      TwnNm: ['Town Name', 'The town or city, for example London. It is required in structured and hybrid addresses.', ['Leaving it out and putting the town in an Address Line.', 'Adding the post code or country to the town name.']],
+      Ctry: ['Country', 'The ISO 3166 two letter country code in capitals, for example GB or DE.', ['Writing the full name, for example "Germany".', 'Lower case letters, for example "de".', 'Three letter codes, for example "DEU".', 'Using "UK" instead of "GB".']],
+      Nm: ['Name', 'The name of the party or bank, for example the account holder\'s full legal name.', ['Leaving it empty.', 'Cutting the name short, or adding the address to the name.']],
+      Dbtr: ['Debtor', 'The party that pays: the account holder whose account is debited. It usually contains Name and Postal Address.', ['Missing or empty Name.', 'A structured or hybrid Postal Address with no Town Name or Country.', 'Confusing it with the Ultimate Debtor.']],
+      Cdtr: ['Creditor', 'The party that receives the money: the account holder whose account is credited. It usually contains Name and Postal Address.', ['Missing or empty Name.', 'A structured or hybrid Postal Address with no Town Name or Country.', 'Confusing it with the Ultimate Creditor.']],
+      UltmtDbtr: ['Ultimate Debtor', 'The party on whose behalf the payment is made, only when it is different from the Debtor.', ['Copying the Debtor\'s details here when there is no separate party.', 'Leaving the tag in with empty values.']],
+      UltmtCdtr: ['Ultimate Creditor', 'The final beneficiary of the payment, only when it is different from the Creditor.', ['Copying the Creditor\'s details here when there is no separate party.', 'Leaving the tag in with empty values.']],
+      DbtrAgt: ['Debtor Agent', 'The Debtor\'s bank. It usually identifies the bank by its BIC inside Financial Institution Identification.', ['A wrong or out of date BIC.', 'Putting customer details here instead of under Debtor.']],
+      CdtrAgt: ['Creditor Agent', 'The Creditor\'s bank. It usually identifies the bank by its BIC inside Financial Institution Identification.', ['A wrong or out of date BIC.', 'Putting customer details here instead of under Creditor.']],
+      BICFI: ['BIC (Business Identifier Code)', 'The bank\'s BIC: 8 or 11 characters in capitals, for example TESTGB2LXXX.', ['Lower case letters or spaces.', '9 or 10 characters.', 'A BIC that is no longer valid.']],
+      IBAN: ['IBAN (International Bank Account Number)', 'The account number in IBAN format: a two letter country code, two check digits and the account details, with no spaces.', ['Spaces or dashes.', 'Wrong check digits from a typing error.', 'Putting a non-IBAN account number here.']]
+    };
+
+    // Version 2: error descriptions and reason codes.
+    // DRAFT DATA: written from general knowledge of ISO 20022 reason codes. Check and correct every entry with real cases.
+    // Each entry: code, name, keywords (each keyword matches when all its words appear in the error text), meaning, where to look, how to fix.
+    var ERRORS = [
+      { code: 'AC01', name: 'Incorrect account number', keywords: ['incorrect account', 'invalid account', 'wrong account', 'account number', 'invalid iban', 'incorrect iban', 'iban'],
+        meaning: 'The account number is not valid, or not in the expected format.',
+        where: 'Debtor Account or Creditor Account > Identification (usually IBAN)',
+        fix: 'Check the IBAN or account number with the account holder. Remove any spaces and check the country code and check digits.' },
+      { code: 'AC04', name: 'Closed account number', keywords: ['closed account', 'account closed'],
+        meaning: 'The account has been closed at the bank.',
+        where: 'Debtor Account or Creditor Account',
+        fix: 'Ask the account holder for their current account details, then send a new payment.' },
+      { code: 'AC06', name: 'Blocked account', keywords: ['blocked account', 'account blocked', 'frozen account', 'account frozen'],
+        meaning: 'The account is blocked, so payments cannot be made to or from it.',
+        where: 'Debtor Account or Creditor Account',
+        fix: 'Contact the bank or the account holder to find out why the account is blocked. Do not resend until it is resolved.' },
+      { code: 'AG01', name: 'Transaction forbidden', keywords: ['transaction forbidden', 'not allowed', 'forbidden'],
+        meaning: 'This type of payment is not allowed on this account.',
+        where: 'Debtor Account or Creditor Account, and the payment type',
+        fix: 'Check with the bank which payment types the account accepts.' },
+      { code: 'AM04', name: 'Insufficient funds', keywords: ['insufficient funds', 'not enough funds', 'insufficient'],
+        meaning: 'There was not enough money in the account to make the payment.',
+        where: 'Debtor Account, and the Interbank Settlement Amount or Instructed Amount',
+        fix: 'Make sure the account has enough funds, then resend the payment.' },
+      { code: 'AM05', name: 'Duplication', keywords: ['duplication', 'duplicate'],
+        meaning: 'The payment looks like a duplicate of one already received.',
+        where: 'Payment Identification (End to End Identification, UETR) and Group Header > Message Identification',
+        fix: 'Check whether the first payment was processed before resending. Use new, unique identifiers for a genuine new payment.' },
+      { code: 'BE04', name: 'Missing creditor address', keywords: ['creditor address', 'beneficiary address', 'missing address'],
+        meaning: 'The creditor\'s address is missing or not correct.',
+        where: 'Creditor > Postal Address',
+        fix: 'Provide the creditor\'s address with at least Town Name and Country in their own tags. Paste the full message above to check the address.' },
+      { code: 'DUPL', name: 'Duplicate payment', keywords: ['duplicate payment', 'duplicate'],
+        meaning: 'The payment is a duplicate of another payment.',
+        where: 'Payment Identification (End to End Identification, UETR)',
+        fix: 'Check whether the original payment was processed before sending it again.' },
+      { code: 'FF01', name: 'Invalid file format', keywords: ['invalid file format', 'file format', 'invalid format', 'format error', 'schema', 'syntax', 'invalid xml'],
+        meaning: 'The message or file is incomplete or not in a valid format.',
+        where: 'The whole message',
+        fix: 'Check the message against the schema and the scheme rules. Paste the full message above to check the common data quality rules.' },
+      { code: 'MS03', name: 'Reason not specified (agent generated)', keywords: ['not specified', 'no reason'],
+        meaning: 'A bank rejected the payment without giving a specific reason.',
+        where: 'Not known from the code',
+        fix: 'Ask the bank that rejected the payment for the detailed reason.' },
+      { code: 'RC01', name: 'Bank identifier incorrect', keywords: ['bank identifier', 'invalid bic', 'incorrect bic', 'wrong bic', 'bic'],
+        meaning: 'A bank identifier (BIC) in the message is not valid or not in the right format.',
+        where: 'Debtor Agent, Creditor Agent, Instructing Agent, Instructed Agent or Intermediary Agent > BIC',
+        fix: 'Check every BIC: 8 or 11 characters in capitals, with no spaces, and still valid.' },
+      { code: 'RR01', name: 'Missing debtor account or identification', keywords: ['debtor account', 'debtor identification', 'missing debtor account'],
+        meaning: 'The debtor\'s account or identification, required for regulatory reasons, is missing or not complete.',
+        where: 'Debtor Account, and Debtor > Identification',
+        fix: 'Add the debtor\'s account number and identification.' },
+      { code: 'RR02', name: 'Missing debtor name or address', keywords: ['debtor name', 'debtor address', 'missing debtor', 'ordering customer', 'payer address', 'payer name'],
+        meaning: 'The debtor\'s name or address, required for regulatory reasons, is missing or not complete.',
+        where: 'Debtor > Name and Debtor > Postal Address',
+        fix: 'Provide the full name and a structured or hybrid address with at least Town Name and Country. Paste the full message above to check it.' },
+      { code: 'RR03', name: 'Missing creditor name or address', keywords: ['creditor name', 'creditor address', 'missing creditor', 'beneficiary name', 'beneficiary address', 'town name', 'country code', 'postal address'],
+        meaning: 'The creditor\'s name or address, required for regulatory reasons, is missing or not complete.',
+        where: 'Creditor > Name and Creditor > Postal Address',
+        fix: 'Provide the full name and a structured or hybrid address with at least Town Name and Country. Paste the full message above to check it.' },
+      { code: 'RR04', name: 'Regulatory reason', keywords: ['regulatory', 'sanctions', 'compliance'],
+        meaning: 'The payment was rejected for a regulatory or compliance reason.',
+        where: 'Not known from the code',
+        fix: 'Contact the bank\'s compliance or payments team for details. Do not simply resend the payment.' }
+    ];
+
+    var form = document.getElementById('checker-form');
+    var input = document.getElementById('input');
+    var output = document.getElementById('output');
+    var summary = document.getElementById('summary');
+    var details = document.getElementById('details');
+
+    function el(tag, text, cls) {
+      var e = document.createElement(tag);
+      if (text) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    }
+
+    function label(tag) { return NAMES[tag] || tag; }
+
+    function where(node) {
+      var chain = [];
+      for (var n = node; n && n.nodeType === 1; n = n.parentNode) chain.unshift(n);
+      if (chain[0].localName === 'Document') chain = chain.slice(2);
+      var parts = [];
+      chain.forEach(function (n) {
+        var t = n.localName;
+        if (t === 'CdtTrfTxInf' || t === 'PmtInf') {
+          var same = Array.prototype.filter.call(n.parentNode.children, function (c) { return c.localName === t; });
+          if (same.length > 1) parts.push((t === 'PmtInf' ? 'Payment Information ' : 'Transaction ') + (same.indexOf(n) + 1));
+        } else {
+          parts.push(label(t));
+        }
+      });
+      return parts.length ? parts.join(' > ') : label(node.localName);
+    }
+
+    var HYBRID = 'Use a structured or hybrid address: Town Name (TwnNm) and Country (Ctry) in their own tags, plus Street Name, Building Number and Post Code where known. In the hybrid format you may keep up to 2 Address Lines of up to 70 characters each for anything else.';
+
+    function checkMessage(doc) {
+      var problems = [], notices = [];
+      var all = doc.getElementsByTagName('*');
+      for (var i = 0; i < all.length; i++) {
+        var e = all[i], t = e.localName, text = e.textContent;
+        if (e.children.length === 0 && text.trim() === '') {
+          problems.push({ title: where(e) + ' is empty', tag: t, where: where(e),
+            what: 'The ' + label(t) + ' tag is in the message but has no value.',
+            fix: 'Fill in the ' + label(t) + ', or remove the tag if it is optional and you have no value for it.' });
+          continue;
+        }
+        if (t === 'Ctry' && e.children.length === 0 && !/^[A-Z]{2}$/.test(text)) {
+          problems.push({ title: where(e) + ' \'' + text.trim() + '\' is not a 2 letter code', tag: t, where: where(e),
+            what: 'Country must be a two letter ISO 3166 code in capitals. \'' + text.trim() + '\' is not.',
+            fix: 'Use the two letter code in capitals, for example GB for the United Kingdom or DE for Germany.' });
+        }
+        if (t === 'PstlAdr') {
+          var kids = Array.prototype.slice.call(e.children);
+          var lines = kids.filter(function (k) { return k.localName === 'AdrLine'; });
+          var structured = kids.filter(function (k) { return k.localName !== 'AdrLine'; });
+          var hasTwn = kids.some(function (k) { return k.localName === 'TwnNm'; });
+          var hasCtry = kids.some(function (k) { return k.localName === 'Ctry'; });
+          var path = where(e);
+          if (lines.length && !structured.length) {
+            notices.push({ title: path + ' is fully unstructured',
+              text: 'This address uses address lines only. It is still accepted for now, but SWIFT is removing fully unstructured addresses from CBPR+ payments, so plan to move to a structured or hybrid address. Check the current timeline. ' + HYBRID });
+          } else if (structured.length) {
+            if (!hasTwn || !hasCtry) {
+              var missing = !hasTwn && !hasCtry ? 'Town Name or Country' : (!hasTwn ? 'Town Name' : 'Country');
+              problems.push({ title: path + ' has no ' + missing, tag: !hasTwn && !hasCtry ? t : (!hasTwn ? 'TwnNm' : 'Ctry'), where: path,
+                what: 'This is a structured or hybrid address, so it must include both Town Name (TwnNm) and Country (Ctry). It has no ' + missing + '.',
+                fix: 'Add the town or city in a TwnNm tag and the two letter country code in a Ctry tag, inside this Postal Address. Do not leave them only in an Address Line.' });
+            }
+          }
+          if (lines.length && structured.length) {
+            if (lines.length > 2) {
+              problems.push({ title: path + ' has ' + lines.length + ' address lines (maximum 2)', tag: 'AdrLine', where: path,
+                what: 'A hybrid address may have at most 2 Address Lines. This one has ' + lines.length + '.',
+                fix: 'Move details into the structured tags (Street Name, Building Number, Post Code, Town Name) so that no more than 2 Address Lines are left.' });
+            }
+            lines.forEach(function (line, n) {
+              var len = line.textContent.length;
+              if (len > 70) {
+                problems.push({ title: path + ' > Address line ' + (n + 1) + ' is over 70 characters', tag: 'AdrLine', where: path + ' > Address line ' + (n + 1),
+                  what: 'Address line ' + (n + 1) + ' is ' + len + ' characters long. The maximum is 70.',
+                  fix: 'Shorten the line, or move parts of it into the structured tags.' });
+              }
+            });
+          }
+        }
+      }
+      return { problems: problems, notices: notices };
+    }
+
+    function show(text) {
+      details.textContent = '';
+      summary.textContent = text;
+      output.hidden = false;
+    }
+
+    function showNotices(notices) {
+      if (!notices.length) return;
+      details.appendChild(el('h3', 'For your information (not a problem yet)'));
+      var list = el('ul', '', 'problems notices');
+      notices.forEach(function (n) {
+        var li = el('li');
+        li.appendChild(el('h3', n.title));
+        li.appendChild(el('p', n.text));
+        list.appendChild(li);
+      });
+      details.appendChild(list);
+    }
+
+    function showProblems(result) {
+      var problems = result.problems;
+      if (!problems.length) {
+        show('No problems found against these rules.');
+        showNotices(result.notices);
+        details.appendChild(el('p', 'What was checked: empty tags; structured or hybrid postal addresses with no Town Name or Country; hybrid addresses with more than 2 address lines or a line over 70 characters; and Country values that are not 2 capital letters. This page only checks these rules, not the full message.', 'note'));
+        return;
+      }
+      show(problems.length === 1 ? '1 problem found.' : problems.length + ' problems found.');
+      var list = el('ol', '', 'problems');
+      problems.forEach(function (p) {
+        var li = el('li');
+        li.appendChild(el('h3', p.title));
+        var dl = el('dl');
+        [['Tag', '<' + p.tag + '>'], ['Where', p.where], ['What is wrong', p.what], ['How to fix it', p.fix]].forEach(function (row) {
+          dl.appendChild(el('dt', row[0]));
+          dl.appendChild(el('dd', row[1]));
+        });
+        li.appendChild(dl);
+        list.appendChild(li);
+      });
+      details.appendChild(list);
+      showNotices(result.notices);
+    }
+
+    function explain(tag) {
+      var key = Object.keys(GLOSSARY).filter(function (k) { return k.toLowerCase() === tag.toLowerCase(); })[0];
+      if (!key) {
+        show('The tag ' + tag + ' is not covered yet.');
+        details.appendChild(el('p', 'Tags covered so far: ' + Object.keys(GLOSSARY).join(', ') + '.', 'note'));
+        return;
+      }
+      var g = GLOSSARY[key];
+      show(key + ': ' + g[0]);
+      details.appendChild(el('h3', 'What it should contain'));
+      details.appendChild(el('p', g[1]));
+      details.appendChild(el('h3', 'Common mistakes'));
+      var ul = el('ul', '', 'mistakes');
+      g[2].forEach(function (m) { ul.appendChild(el('li', m)); });
+      details.appendChild(ul);
+    }
+
+    function findCode(code) {
+      return ERRORS.filter(function (x) { return x.code === code.toUpperCase(); })[0];
+    }
+
+    function matchErrors(text) {
+      var lower = text.toLowerCase();
+      var scored = ERRORS.map(function (x) {
+        var score = 0;
+        if (new RegExp('\\b' + x.code + '\\b', 'i').test(text)) score += 100;
+        x.keywords.forEach(function (k) {
+          var words = k.split(' ');
+          var all = words.every(function (w) { return new RegExp('\\b' + w).test(lower); });
+          if (all) score += words.length;
+        });
+        return { entry: x, score: score };
+      });
+      return scored.filter(function (s) { return s.score > 0; })
+        .sort(function (a, b) { return b.score - a.score; })
+        .slice(0, 3)
+        .map(function (s) { return s.entry; });
+    }
+
+    function showErrors(matches) {
+      var list = el('ol', '', 'problems');
+      matches.forEach(function (x) {
+        var li = el('li');
+        li.appendChild(el('h3', x.code + ': ' + x.name));
+        var dl = el('dl');
+        [['What it usually means', x.meaning], ['Where to look', x.where], ['How to fix it', x.fix]].forEach(function (row) {
+          dl.appendChild(el('dt', row[0]));
+          dl.appendChild(el('dd', row[1]));
+        });
+        li.appendChild(dl);
+        list.appendChild(li);
+      });
+      details.appendChild(list);
+      details.appendChild(el('p', 'This is a guide based on common ISO 20022 reason codes. The exact meaning can vary by bank and scheme.', 'note'));
+    }
+
+    function explainError(text) {
+      var matches = matchErrors(text);
+      if (!matches.length) {
+        show('This error is not recognised yet.');
+        details.appendChild(el('p', 'Try the reason code, such as RR03 or AC01, or the key words from the error, such as "missing creditor address". Codes covered so far: ' + ERRORS.map(function (x) { return x.code; }).join(', ') + '.', 'note'));
+        return;
+      }
+      show(matches.length === 1 ? 'Likely cause:' : 'Possible causes, best match first:');
+      showErrors(matches);
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var text = input.value.trim();
+      if (!text) { show('Please paste a message, type a tag or paste an error.'); return; }
+      var tag = text.match(/^<?\/?\s*([A-Za-z][A-Za-z0-9]*)\s*\/?\s*>?$/);
+      if (tag) {
+        var word = tag[1];
+        var known = Object.keys(GLOSSARY).some(function (k) { return k.toLowerCase() === word.toLowerCase(); });
+        if (!known && text.charAt(0) !== '<') {
+          if (findCode(word) || matchErrors(word).length) { explainError(word); return; }
+          if (/^[A-Za-z]{2}[0-9]{2}$/.test(word)) {
+            show('The reason code ' + word.toUpperCase() + ' is not covered yet.');
+            details.appendChild(el('p', 'Codes covered so far: ' + ERRORS.map(function (x) { return x.code; }).join(', ') + '.', 'note'));
+            return;
+          }
+        }
+        explain(word);
+        return;
+      }
+      if (text.charAt(0) !== '<') { explainError(text); return; }
+      var doc = null;
+      try { doc = new DOMParser().parseFromString(text, 'application/xml'); } catch (err) { doc = null; }
+      if (!doc || doc.getElementsByTagName('parsererror').length) {
+        show('Sorry, this does not look like valid XML, so it could not be checked. Please make sure you have copied the whole message, from the first tag to the last.');
+        return;
+      }
+      showProblems(checkMessage(doc));
+    });
+  </script>
+</body>
+</html>

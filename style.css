@@ -168,6 +168,82 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
+.checker textarea {
+  display: block;
+  width: 100%;
+  min-height: 12rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.checker textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.checker textarea + button {
+  margin-top: 0.75rem;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.output h3 {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 1.0625rem;
+}
+
+.problems {
+  margin-top: 1rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.problems > li {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.problems h3 {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.problems dl {
+  margin: 0;
+}
+
+.problems dt {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.problems dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mistakes {
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+#details > .note {
+  margin-top: 0.75rem;
+}
+
 .result {
   margin-top: 1.25rem;
   padding: 0.875rem 1rem;
