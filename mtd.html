@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Making Tax Digital checker | Daniel D'Arcangelo</title>
+  <meta name="description" content="A rough guide to when you are likely to need Making Tax Digital for Income Tax, based on your qualifying income.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <p class="back"><a href="index.html">&larr; Daniel D'Arcangelo</a></p>
+    <h1>Making Tax Digital for Income Tax checker</h1>
+  </header>
+
+  <main>
+    <section>
+      <p>Enter your yearly qualifying income: your total turnover from self-employment and property, before expenses.</p>
+
+      <form id="mtd-form" class="checker" novalidate>
+        <label for="income">Qualifying income</label>
+        <div class="checker-row">
+          <span class="prefix" aria-hidden="true">£</span>
+          <input id="income" name="income" type="text" inputmode="decimal" autocomplete="off" placeholder="42000">
+          <button type="submit">Check</button>
+        </div>
+      </form>
+
+      <p id="result" class="result" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section aria-labelledby="note-heading">
+      <h2 id="note-heading">Please note</h2>
+      <p class="note">HMRC uses the qualifying income on an earlier tax return: your 2024 to 2025 return decides April 2026, your 2025 to 2026 return decides April 2027, and your 2026 to 2027 return decides April 2028.</p>
+      <p class="note">This is a rough guide, not tax advice. Check your own position on GOV.UK: <a href="https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/before-you-use-this-guide" rel="noopener noreferrer">before you use Making Tax Digital for Income Tax</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; 2026 Daniel D'Arcangelo</p>
+  </footer>
+
+  <script>
+    document.getElementById('mtd-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var raw = document.getElementById('income').value.replace(/[£,\s]/g, '');
+      var income = Number(raw);
+      var out = document.getElementById('result');
+      var msg;
+      if (raw === '' || !isFinite(income) || income < 0) {
+        msg = 'Please enter your income as a number, for example 42000.';
+      } else if (income > 50000) {
+        msg = 'You are likely to need Making Tax Digital for Income Tax from 6 April 2026 (based on your 2024 to 2025 tax return).';
+      } else if (income > 30000) {
+        msg = 'You are likely to need Making Tax Digital for Income Tax from 6 April 2027 (based on your 2025 to 2026 tax return).';
+      } else if (income > 20000) {
+        msg = 'You are likely to need Making Tax Digital for Income Tax from 6 April 2028 (based on your 2026 to 2027 tax return).';
+      } else {
+        msg = 'Under the current thresholds, you are not required to use Making Tax Digital for Income Tax.';
+      }
+      out.textContent = msg;
+      out.hidden = false;
+    });
+  </script>
+</body>
+</html>
