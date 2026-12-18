@@ -83,6 +83,17 @@ ul {
   font-size: 0.9375rem;
 }
 
+.projects {
+  display: grid;
+  gap: 1rem;
+}
+
+.projects h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
 a {
   color: var(--accent);
   font-weight: 500;
