@@ -62,12 +62,12 @@
     };
 
     var GLOSSARY = {
-      PstlAdr: ['Postal Address', 'The address of a party or bank. It should be structured, with at least Town Name and Country, plus Street Name, Building Number and Post Code where known. In the hybrid format you may add up to 2 Address Lines alongside Town Name and Country.', ['Leaving out Town Name or Country in a structured or hybrid address.', 'Using only Address Lines (a fully unstructured address). This is still accepted for now, but SWIFT is removing it.', 'More than 2 Address Lines in a hybrid address.', 'Putting the country or post code in an Address Line instead of its own tag.']],
-      AdrLine: ['Address Line', 'Free text for parts of the address that do not fit the structured tags, up to 70 characters per line. In a hybrid address you may use up to 2 lines, together with Town Name and Country.', ['Putting the whole address, including town and country, into Address Lines.', 'Using 3 or more lines.', 'Lines longer than 70 characters.']],
+      PstlAdr: ['Postal Address', 'The address of a party or bank. Under CBPR+ rules it should be structured or hybrid, with at least Town Name and Country, plus Street Name, Building Number and Post Code where known. In the CBPR+ hybrid format you may add up to 2 Address Lines alongside Town Name and Country.', ['Leaving out Town Name or Country in a structured or hybrid address.', 'Using only Address Lines (a fully unstructured address). This is still accepted for now, but SWIFT is removing it.', 'More than 2 Address Lines in a hybrid address.', 'Putting the country or post code in an Address Line instead of its own tag.']],
+      AdrLine: ['Address Line', 'Free text for parts of the address that do not fit the structured tags, up to 70 characters per line. The ISO 20022 schema allows up to 7 lines; in a CBPR+ hybrid address you may use up to 2, together with Town Name and Country.', ['Putting the whole address, including town and country, into Address Lines.', 'Using 3 or more lines.', 'Lines longer than 70 characters.']],
       StrtNm: ['Street Name', 'The name of the street only, for example High Street.', ['Including the building number or flat number in the same field.', 'Putting the whole first line of the address here.']],
       BldgNb: ['Building Number', 'The number of the building in the street, for example 12.', ['Leaving the number inside Street Name instead.', 'Putting a building name here (use Building Name for that).']],
       PstCd: ['Post Code', 'The post code or ZIP code, for example EC1A 1AA.', ['Putting the post code in Town Name or an Address Line, for example "London EC1A 1AA".']],
-      TwnNm: ['Town Name', 'The town or city, for example London. It is required in structured and hybrid addresses.', ['Leaving it out and putting the town in an Address Line.', 'Adding the post code or country to the town name.']],
+      TwnNm: ['Town Name', 'The town or city, for example London. Under CBPR+ rules it is required in structured and hybrid addresses.', ['Leaving it out and putting the town in an Address Line.', 'Adding the post code or country to the town name.']],
       Ctry: ['Country', 'The ISO 3166 two letter country code in capitals, for example GB or DE.', ['Writing the full name, for example "Germany".', 'Lower case letters, for example "de".', 'Three letter codes, for example "DEU".', 'Using "UK" instead of "GB".']],
       Nm: ['Name', 'The name of the party or bank, for example the account holder\'s full legal name.', ['Leaving it empty.', 'Cutting the name short, or adding the address to the name.']],
       Dbtr: ['Debtor', 'The party that pays: the account holder whose account is debited. It usually contains Name and Postal Address.', ['Missing or empty Name.', 'A structured or hybrid Postal Address with no Town Name or Country.', 'Confusing it with the Ultimate Debtor.']],
@@ -76,7 +76,7 @@
       UltmtCdtr: ['Ultimate Creditor', 'The final beneficiary of the payment, only when it is different from the Creditor.', ['Copying the Creditor\'s details here when there is no separate party.', 'Leaving the tag in with empty values.']],
       DbtrAgt: ['Debtor Agent', 'The Debtor\'s bank. It usually identifies the bank by its BIC inside Financial Institution Identification.', ['A wrong or out of date BIC.', 'Putting customer details here instead of under Debtor.']],
       CdtrAgt: ['Creditor Agent', 'The Creditor\'s bank. It usually identifies the bank by its BIC inside Financial Institution Identification.', ['A wrong or out of date BIC.', 'Putting customer details here instead of under Creditor.']],
-      BICFI: ['BIC (Business Identifier Code)', 'The bank\'s BIC: 8 or 11 characters in capitals, for example TESTGB2LXXX.', ['Lower case letters or spaces.', '9 or 10 characters.', 'A BIC that is no longer valid.']],
+      BICFI: ['BIC (Business Identifier Code)', 'The bank\'s BIC: 8 or 11 characters, capital letters and digits, for example TESTGB2LXXX.', ['Lower case letters or spaces.', '9 or 10 characters.', 'A BIC that is no longer valid.']],
       IBAN: ['IBAN (International Bank Account Number)', 'The account number in IBAN format: a two letter country code, two check digits and the account details, with no spaces.', ['Spaces or dashes.', 'Wrong check digits from a typing error.', 'Putting a non-IBAN account number here.']]
     };
 
@@ -85,7 +85,7 @@
     // Each entry: code, name, keywords (each keyword matches when all its words appear in the error text), meaning, where to look, how to fix.
     var ERRORS = [
       { code: 'AC01', name: 'Incorrect account number', keywords: ['incorrect account', 'invalid account', 'wrong account', 'account number', 'invalid iban', 'incorrect iban', 'iban'],
-        meaning: 'The account number is not valid, or not in the expected format.',
+        meaning: 'The account number is invalid or missing.',
         where: 'Debtor Account or Creditor Account > Identification (usually IBAN)',
         fix: 'Check the IBAN or account number with the account holder. Remove any spaces and check the country code and check digits.' },
       { code: 'AC04', name: 'Closed account number', keywords: ['closed account', 'account closed'],
@@ -113,7 +113,7 @@
         where: 'Creditor > Postal Address',
         fix: 'Provide the creditor\'s address with at least Town Name and Country in their own tags. Paste the full message above to check the address.' },
       { code: 'DUPL', name: 'Duplicate payment', keywords: ['duplicate payment', 'duplicate'],
-        meaning: 'The payment is a duplicate of another payment.',
+        meaning: 'The payment or charge is a duplicate of another payment or charge.',
         where: 'Payment Identification (End to End Identification, UETR)',
         fix: 'Check whether the original payment was processed before sending it again.' },
       { code: 'FF01', name: 'Invalid file format', keywords: ['invalid file format', 'file format', 'invalid format', 'format error', 'schema', 'syntax', 'invalid xml'],
@@ -125,19 +125,19 @@
         where: 'Not known from the code',
         fix: 'Ask the bank that rejected the payment for the detailed reason.' },
       { code: 'RC01', name: 'Bank identifier incorrect', keywords: ['bank identifier', 'invalid bic', 'incorrect bic', 'wrong bic', 'bic'],
-        meaning: 'A bank identifier (BIC) in the message is not valid or not in the right format.',
+        meaning: 'A bank identifier code (BIC) in the message has an incorrect format.',
         where: 'Debtor Agent, Creditor Agent, Instructing Agent, Instructed Agent or Intermediary Agent > BIC',
-        fix: 'Check every BIC: 8 or 11 characters in capitals, with no spaces, and still valid.' },
+        fix: 'Check the format of every BIC: 8 or 11 characters in capitals, with no spaces.' },
       { code: 'RR01', name: 'Missing debtor account or identification', keywords: ['debtor account', 'debtor identification', 'missing debtor account'],
         meaning: 'The debtor\'s account or identification, required for regulatory reasons, is missing or not complete.',
         where: 'Debtor Account, and Debtor > Identification',
         fix: 'Add the debtor\'s account number and identification.' },
       { code: 'RR02', name: 'Missing debtor name or address', keywords: ['debtor name', 'debtor address', 'missing debtor', 'ordering customer', 'payer address', 'payer name'],
-        meaning: 'The debtor\'s name or address, required for regulatory reasons, is missing or not complete.',
+        meaning: 'The debtor\'s name or postal address, required by regulation or by the payment system, is insufficient, incomplete or missing.',
         where: 'Debtor > Name and Debtor > Postal Address',
         fix: 'Provide the full name and a structured or hybrid address with at least Town Name and Country. Paste the full message above to check it.' },
       { code: 'RR03', name: 'Missing creditor name or address', keywords: ['creditor name', 'creditor address', 'missing creditor', 'beneficiary name', 'beneficiary address', 'town name', 'country code', 'postal address'],
-        meaning: 'The creditor\'s name or address, required for regulatory reasons, is missing or not complete.',
+        meaning: 'The creditor\'s name or postal address, required by regulation or by the payment system, is insufficient, incomplete or missing.',
         where: 'Creditor > Name and Creditor > Postal Address',
         fix: 'Provide the full name and a structured or hybrid address with at least Town Name and Country. Paste the full message above to check it.' },
       { code: 'RR04', name: 'Regulatory reason', keywords: ['regulatory', 'sanctions', 'compliance'],
@@ -178,7 +178,7 @@
       return parts.length ? parts.join(' > ') : label(node.localName);
     }
 
-    var HYBRID = 'Use a structured or hybrid address: Town Name (TwnNm) and Country (Ctry) in their own tags, plus Street Name, Building Number and Post Code where known. In the hybrid format you may keep up to 2 Address Lines of up to 70 characters each for anything else.';
+    var HYBRID = 'Use a structured or hybrid address: Town Name (TwnNm) and Country (Ctry) in their own tags, plus Street Name, Building Number and Post Code where known. In the CBPR+ hybrid format you may keep up to 2 Address Lines of up to 70 characters each for anything else.';
 
     function checkMessage(doc) {
       var problems = [], notices = [];
@@ -217,7 +217,7 @@
           if (lines.length && structured.length) {
             if (lines.length > 2) {
               problems.push({ title: path + ' has ' + lines.length + ' address lines (maximum 2)', tag: 'AdrLine', where: path,
-                what: 'A hybrid address may have at most 2 Address Lines. This one has ' + lines.length + '.',
+                what: 'Under CBPR+ rules, a hybrid address may have at most 2 Address Lines. This one has ' + lines.length + '.',
                 fix: 'Move details into the structured tags (Street Name, Building Number, Post Code, Town Name) so that no more than 2 Address Lines are left.' });
             }
             lines.forEach(function (line, n) {
